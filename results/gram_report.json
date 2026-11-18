@@ -1,0 +1,37 @@
+{
+ "neg": {
+  "n": 506,
+  "grammatical_pct": 60.9,
+  "unparsed": 2,
+  "by_rule": {
+   "perf": 44.2,
+   "pres_perf": 65.8,
+   "prog": 64.2,
+   "fut": 70.0,
+   "imp": 57.7
+  }
+ },
+ "pos": {
+  "n": 506,
+  "grammatical_pct": 68.2,
+  "unparsed": 0,
+  "by_rule": {
+   "perf": 67.5,
+   "pres_perf": 62.5,
+   "prog": 72.5,
+   "fut": 69.2,
+   "imp": 73.1
+  }
+ },
+ "noise": {
+  "n": 200,
+  "grammatical_pct": 12.5,
+  "unparsed": 2
+ },
+ "paired": {
+  "n": 506,
+  "neg_bad_pos_ok": 71,
+  "neg_ok_pos_bad": 36,
+  "both_bad": 125
+ }
+}

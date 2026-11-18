@@ -1,0 +1,38 @@
+{
+  "challenge": {
+    "pairs": 1148,
+    "en_verified": 852,
+    "by_rule": {
+      "perf": 816,
+      "prog": 85,
+      "pres_perf": 178,
+      "fut": 63,
+      "imp": 6
+    },
+    "by_rule_en_verified": {
+      "perf": 668,
+      "prog": 36,
+      "fut": 47,
+      "imp": 5,
+      "pres_perf": 96
+    }
+  },
+  "flores_dev": {
+    "pairs": 238,
+    "en_verified": 151,
+    "by_rule": {
+      "perf": 142,
+      "pres_perf": 45,
+      "prog": 22,
+      "fut": 27,
+      "imp": 2
+    },
+    "by_rule_en_verified": {
+      "perf": 98,
+      "pres_perf": 24,
+      "prog": 11,
+      "fut": 17,
+      "imp": 1
+    }
+  }
+}

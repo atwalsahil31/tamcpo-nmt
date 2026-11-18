@@ -1,0 +1,236 @@
+{
+  "n_items": 1028,
+  "n_per_set": {
+    "flores_devtest": 140,
+    "in22_gen": 162,
+    "in22_conv": 164,
+    "ntrex": 562
+  },
+  "systems": {
+    "it2": {
+      "flores_devtest": {
+        "acc_parsed": 97.0,
+        "acc_all": 92.9
+      },
+      "in22_gen": {
+        "acc_parsed": 92.8,
+        "acc_all": 87.7
+      },
+      "in22_conv": {
+        "acc_parsed": 92.2,
+        "acc_all": 86.0
+      },
+      "ntrex": {
+        "acc_parsed": 95.3,
+        "acc_all": 89.7
+      },
+      "pooled": {
+        "acc_parsed": 94.6,
+        "acc_all": 89.2
+      },
+      "mcnemar_vs_sft": {
+        "sft_only": 53,
+        "sys_only": 115,
+        "p": 0.0
+      }
+    },
+    "base": {
+      "flores_devtest": {
+        "acc_parsed": 88.6,
+        "acc_all": 83.6
+      },
+      "in22_gen": {
+        "acc_parsed": 90.5,
+        "acc_all": 82.7
+      },
+      "in22_conv": {
+        "acc_parsed": 83.7,
+        "acc_all": 78.0
+      },
+      "ntrex": {
+        "acc_parsed": 81.2,
+        "acc_all": 74.6
+      },
+      "pooled": {
+        "acc_parsed": 84.1,
+        "acc_all": 77.6
+      },
+      "mcnemar_vs_sft": {
+        "sft_only": 121,
+        "sys_only": 64,
+        "p": 0.0
+      }
+    },
+    "sft": {
+      "flores_devtest": {
+        "acc_parsed": 93.2,
+        "acc_all": 87.9
+      },
+      "in22_gen": {
+        "acc_parsed": 92.8,
+        "acc_all": 87.7
+      },
+      "in22_conv": {
+        "acc_parsed": 82.9,
+        "acc_all": 79.9
+      },
+      "ntrex": {
+        "acc_parsed": 87.8,
+        "acc_all": 81.7
+      },
+      "pooled": {
+        "acc_parsed": 88.5,
+        "acc_all": 83.2
+      }
+    },
+    "s42": {
+      "flores_devtest": {
+        "acc_parsed": 95.5,
+        "acc_all": 90.0
+      },
+      "in22_gen": {
+        "acc_parsed": 94.2,
+        "acc_all": 89.5
+      },
+      "in22_conv": {
+        "acc_parsed": 86.0,
+        "acc_all": 82.3
+      },
+      "ntrex": {
+        "acc_parsed": 90.2,
+        "acc_all": 83.3
+      },
+      "pooled": {
+        "acc_parsed": 90.9,
+        "acc_all": 85.0
+      },
+      "mcnemar_vs_sft": {
+        "sft_only": 22,
+        "sys_only": 41,
+        "p": 0.0226
+      }
+    },
+    "s43": {
+      "flores_devtest": {
+        "acc_parsed": 96.2,
+        "acc_all": 90.7
+      },
+      "in22_gen": {
+        "acc_parsed": 94.2,
+        "acc_all": 89.5
+      },
+      "in22_conv": {
+        "acc_parsed": 85.3,
+        "acc_all": 81.1
+      },
+      "ntrex": {
+        "acc_parsed": 90.1,
+        "acc_all": 82.7
+      },
+      "pooled": {
+        "acc_parsed": 90.8,
+        "acc_all": 84.6
+      },
+      "mcnemar_vs_sft": {
+        "sft_only": 25,
+        "sys_only": 40,
+        "p": 0.0817
+      }
+    },
+    "s44": {
+      "flores_devtest": {
+        "acc_parsed": 96.2,
+        "acc_all": 91.4
+      },
+      "in22_gen": {
+        "acc_parsed": 94.1,
+        "acc_all": 88.3
+      },
+      "in22_conv": {
+        "acc_parsed": 84.1,
+        "acc_all": 80.5
+      },
+      "ntrex": {
+        "acc_parsed": 89.8,
+        "acc_all": 82.9
+      },
+      "pooled": {
+        "acc_parsed": 90.4,
+        "acc_all": 84.5
+      },
+      "mcnemar_vs_sft": {
+        "sft_only": 28,
+        "sys_only": 42,
+        "p": 0.1196
+      }
+    },
+    "seqcpo": {
+      "flores_devtest": {
+        "acc_parsed": 94.7,
+        "acc_all": 89.3
+      },
+      "in22_gen": {
+        "acc_parsed": 95.5,
+        "acc_all": 90.7
+      },
+      "in22_conv": {
+        "acc_parsed": 86.6,
+        "acc_all": 82.9
+      },
+      "ntrex": {
+        "acc_parsed": 90.9,
+        "acc_all": 84.0
+      },
+      "pooled": {
+        "acc_parsed": 91.5,
+        "acc_all": 85.6
+      },
+      "mcnemar_vs_sft": {
+        "sft_only": 29,
+        "sys_only": 54,
+        "p": 0.008
+      }
+    },
+    "bal": {
+      "flores_devtest": {
+        "acc_parsed": 96.2,
+        "acc_all": 90.7
+      },
+      "in22_gen": {
+        "acc_parsed": 94.7,
+        "acc_all": 88.9
+      },
+      "in22_conv": {
+        "acc_parsed": 85.4,
+        "acc_all": 81.7
+      },
+      "ntrex": {
+        "acc_parsed": 91.1,
+        "acc_all": 84.0
+      },
+      "pooled": {
+        "acc_parsed": 91.4,
+        "acc_all": 85.3
+      },
+      "mcnemar_vs_sft": {
+        "sft_only": 26,
+        "sys_only": 48,
+        "p": 0.0141
+      }
+    }
+  },
+  "majority_vote": {
+    "acc_all": 84.7,
+    "sft_only": 24,
+    "maj_only": 40,
+    "p": 0.0599
+  },
+  "seed_mean_bootstrap": {
+    "delta_pp": 1.56,
+    "ci95_pp": [
+      0.13,
+      3.02
+    ],
+    "p": 0.0342
+  }
+}

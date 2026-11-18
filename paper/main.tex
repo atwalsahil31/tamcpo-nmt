@@ -1,0 +1,626 @@
+% IEEEtran conference paper -- v4 (INDIACom-2027 revision: all-item metric, clean subset, 6 pages).
+% Every gen-TAM number comes from ../FINAL_NUMBERS.md (final_numbers.py); neural metrics from
+% ../results_tam-metrics-final/outputs/metrics.json.  \PEND marks results still running.
+\documentclass[conference]{IEEEtran}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{url}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+% pipeline figure colours (light fills stay readable in black-and-white print)
+\definecolor{cData}{HTML}{E8EEF7}\definecolor{cDataB}{HTML}{4A6FA5}
+\definecolor{cTam}{HTML}{FBEAE5}\definecolor{cTamB}{HTML}{C0533A}
+\definecolor{cQual}{HTML}{E7F3EA}\definecolor{cQualB}{HTML}{3F8A55}
+\definecolor{cTrain}{HTML}{F3EDF8}\definecolor{cTrainB}{HTML}{7A4FA0}
+\definecolor{cEval}{HTML}{F4F4F4}\definecolor{cEvalB}{HTML}{666666}
+
+\newcommand{\hi}[1]{\textit{#1}}          % romanised Hindi; auxiliary chains in bold
+\newcommand{\PEND}[1]{\textcolor{red}{[pending: #1]}}
+
+\begin{document}
+
+\title{TAM-Targeted Preference Optimization for\\
+       LLM-Based English-to-Hindi Machine Translation}
+
+\author{\IEEEauthorblockN{Sahil Atwal}
+\IEEEauthorblockA{\textit{Dept.\ of CSE \& IT} \\
+\textit{JUIT Waknaghat, Solan}\\
+sahilatwal31@gmail.com}
+\and
+\IEEEauthorblockN{Hari Singh}
+\IEEEauthorblockA{\textit{Dept.\ of CSE \& IT} \\
+\textit{JUIT Waknaghat, Solan}\\
+hari.singh@juitsolan.in}
+\and
+\IEEEauthorblockN{Aman Sharma}
+\IEEEauthorblockA{\textit{Dept.\ of CSE \& IT} \\
+\textit{JUIT Waknaghat, Solan}\\
+aman.sharma@juitsolan.in}
+}
+\maketitle
+
+\begin{abstract}
+Surface metrics such as chrF are largely blind to tense--aspect--mood (TAM) errors
+in Hindi machine translation, and even the CometKiwi quality estimator barely
+separates TAM-incorrect from TAM-correct outputs. We ask whether preference
+optimization with linguistically targeted negatives can repair such errors in an
+LLM translator. A parser-driven rule pipeline rewrites the main-clause verb group of
+Hindi reference translations into grammatical but source-inconsistent negatives in
+five TAM categories, checked against the English source. Mixed with CometKiwi-ranked
+quality pairs and trained with a span-weighted contrastive preference objective,
+these negatives raise generation-based TAM accuracy of a Llama-3.1-8B translator
+from 88.2\% to 90.8\% of all in-domain items (three seeds, each $p<0.001$), and from
+90.0\% to 92.8\% on a subset never used for development. Quality-only and
+random-noise negatives give no significant gain, chrF++ is unchanged and neural
+metrics improve slightly. Out of domain the gain is smaller (+1.6 points on 1,028
+items, $p=0.034$); it also holds for Qwen2.5-7B. Validation against UD Hindi-HDTB
+gold labels and an LLM judge supports the automatic scorer. We release the Hindi
+TAM challenge set.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Contrastive preference optimization, Hindi, machine translation, morphological
+accuracy, preference optimization, tense--aspect--mood
+\end{IEEEkeywords}
+
+\section*{Nomenclature}
+\noindent\footnotesize
+\begin{tabular}{@{}p{0.2\columnwidth}p{0.74\columnwidth}@{}}
+TAM & tense--aspect--mood of the main clause \\
+SFT & supervised fine-tuning (QLoRA) \\
+CPO & contrastive preference optimization \\
+QE & reference-free quality estimation \\
+gen-TAM & share of test items whose free translation has the reference's TAM \\
+$y^+, y^-$ & preferred and rejected translation of a pair \\
+$\beta,\gamma,\lambda,\mu$ & preference scale, shared-token weight, NLL and anchor weights \\
+pp & percentage points \\
+\end{tabular}
+\normalsize
+
+\section{Introduction}
+\label{sec:intro}
+
+Hindi encodes TAM largely through auxiliary chains: the perfective
+\hi{usne khaa\textbf{yaa}} (``he ate'') and the present perfect
+\hi{usne khaa\textbf{yaa hai}} (``he has eaten'') differ only in \hi{hai}, and the
+progressive \hi{vah khaa \textbf{rahaa hai}} (``he is eating'') differs from the
+habitual \hi{vah khaa\textbf{taa hai}} (``he eats'') only in the aspect marker.
+These distinctions carry meaning, yet LLM translators blur them, and automatic
+metrics hardly notice: a wrong auxiliary leaves almost every character
+intact~\cite{karpinska2022demetr}, and on our data CometKiwi~\cite{rei2023cometkiwi}
+scores TAM-incorrect Hindi outputs only 1.6 points below correct ones (0.856 vs.\
+0.872). Preference data ranked by QE alone is therefore unlikely to fix TAM.
+The problem is not specific to Hindi: any morphologically rich target language
+whose grammatical categories are carried by a few function morphemes poses it.
+
+A Llama-3.1-8B model fine-tuned on 20{,}000 BPCC pairs reaches chrF 52.5 on FLORES-200
+devtest, but its translations carry the reference's main-clause TAM for only 88.2\%
+of our test items, against 93.0\% for the dedicated IndicTrans2-1B model, with the
+largest gap on the progressive (72.3\% vs.\ 97.9\%). We ask whether preference
+optimization with \emph{linguistically targeted negatives} closes this gap without
+hurting general quality. Fig.~\ref{fig:pipeline} gives an overview. Our
+contributions are:
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+  \item \textbf{TAM negatives.} A parser-driven rule pipeline that turns a correct
+        Hindi translation into a source-inconsistent TAM negative in five categories,
+        verified against the English source.
+  \item \textbf{Controlled evidence.} Experiments showing that these negatives, and
+        not generic quality pairs or random-noise negatives, produce the TAM gain
+        (+2.6 points over SFT, $p\!<\!0.001$ for three seeds), with ablations of
+        every loss component.
+  \item \textbf{Validated evaluation.} A generation-based TAM accuracy measure whose
+        scorer is checked against UD Hindi-HDTB gold labels (94.2\%) and an
+        independent LLM judge ($\kappa\!=\!0.81$).
+  \item \textbf{Resource.} A Hindi TAM challenge set of 1{,}003 English-verified
+        items in five categories.
+\end{itemize}
+
+\section{Related Work}
+\label{sec:related}
+
+\textbf{Preference optimization for MT.}
+CPO~\cite{xu2024cpo} trains a translator to prefer a better over an
+adequate-but-imperfect translation without a reference model; X-ALMA~\cite{xu2025xalma}
+adds adaptive rejection of borderline negatives. StalePO~\cite{dhaipule2026stalepo}
+already combines token-level preference terms with an anchor to the base model for
+English$\to$Hindi, using human post-edits; neither ingredient of our objective is
+new, and our contribution lies in the negatives and the evaluation.
+ADPO~\cite{wang2025adpo} generalizes anchoring with soft preferences, and
+CRPO~\cite{cui2025crpo} selects informative MT preference pairs by reward and model
+confidence, which could replace our hand-set category balancing.
+
+\textbf{Linguistically informed negatives.}
+RISE~\cite{xu2024rise} injects subtle predefined errors into correct solutions as DPO
+negatives for reasoning. NSL-MT~\cite{keita2026nslmt} penalizes rule-generated
+\emph{ungrammatical} outputs with an unlikelihood-style loss. Our negatives are
+grammatical in isolation and wrong only relative to the source, and we compare
+against an unlikelihood variant directly.
+
+\textbf{Evaluation.}
+Morphological test suites exist for several European languages~\cite{burlot2017morpheval};
+Court and Elsner~\cite{court2024shortcomings} add a TAM error to MQM for manual
+annotation, and Kryvosheieva and Levy~\cite{kryvosheieva2024controlled} build Hindi
+minimal pairs for language models. ACES~\cite{moghe2025aces} shows that most MT
+metrics underweight source-sensitive accuracy errors; our CometKiwi finding is a
+Hindi instance. For English$\to$Hindi, Mujadia et al.~\cite{mujadia2024eamt} report
+FLORES devtest chrF 48.1--54.89 for fine-tuned Llama-2, and
+IndicTrans2~\cite{gala2023indictrans2} is the strongest dedicated model; we use it as
+a reference point, not as a system to beat.
+
+\section{Method}
+\label{sec:method}
+
+\begin{figure*}[t]
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[node distance=4mm and 6mm,
+      box/.style={draw=#1, line width=0.6pt, rounded corners=2pt, fill=white,
+                  align=center, font=\scriptsize, inner sep=3pt, minimum height=7mm, text width=27mm},
+      stage/.style={draw=#1, line width=0.8pt, rounded corners=4pt, inner sep=5pt},
+      lab/.style={font=\footnotesize\bfseries, anchor=south west, inner sep=1pt},
+      arr/.style={-{Stealth[length=2mm]}, line width=0.6pt, draw=black!70},
+      note/.style={font=\tiny, text=black!60, align=center}]
+    % (a) data + SFT
+    \node[box=cDataB] (bpcc) {\textbf{BPCC En--Hi corpus}\\shuffled, disjoint pools};
+    \node[box=cDataB, below=of bpcc] (sftset) {SFT pool\\20{,}000 pairs};
+    \node[box=cDataB, below=of sftset] (sft) {\textbf{Llama-3.1-8B-Instruct}\\4-bit QLoRA SFT\\($r{=}16$, LR $2{\times}10^{-4}$)};
+    \node[box=cDataB, below=of sft, fill=cData] (pisft) {$\pi_{\text{ref}}$\\(frozen SFT adapter)};
+    \draw[arr] (bpcc) -- (sftset); \draw[arr] (sftset) -- (sft); \draw[arr] (sft) -- (pisft);
+    % (b) TAM negatives
+    \node[box=cTamB, right=14mm of bpcc] (tampool) {TAM pool: 40{,}000 sources\\$x$ with reference $y^{+}$};
+    \node[box=cTamB, below=of tampool] (parse) {Stanza UD parse\\root verb + aux chain};
+    \node[box=cTamB, below=of parse] (rule) {Apply 1 of 5 TAM rules\\(Table~\ref{tab:rules}), keep agreement\\$\rightarrow y^{-}$};
+    \node[box=cTamB, below=of rule] (filter) {English TAM check on $x$\\+ rule-bug audit};
+    \node[box=cTamB, below=of filter, fill=cTam] (tampairs) {\textbf{1{,}448 TAM pairs}\\(of 6{,}821 verified), edited span};
+    \draw[arr] (tampool) -- (parse); \draw[arr] (parse) -- (rule); \draw[arr] (rule) -- (filter); \draw[arr] (filter) -- (tampairs);
+    % (c) quality pairs
+    \node[box=cQualB, right=6mm of tampool] (qpool) {Quality pool\\5{,}000 sources $x$};
+    \node[box=cQualB, below=of qpool] (sample) {Sample $k{=}8$ translations\\from the SFT model};
+    \node[box=cQualB, below=of sample] (kiwi) {Score with CometKiwi\\best $\rightarrow y^{+}$, worst $\rightarrow y^{-}$};
+    \node[box=cQualB, below=of kiwi] (margin) {Keep if margin $\geq 0.05$\\and $y^{+}\geq 0.6$};
+    \node[box=cQualB, below=of margin, fill=cQual] (qpairs) {\textbf{3{,}378 quality pairs}\\$(x, y^{+}, y^{-})$};
+    \draw[arr] (qpool) -- (sample); \draw[arr] (sample) -- (kiwi); \draw[arr] (kiwi) -- (margin); \draw[arr] (margin) -- (qpairs);
+    % (d) training
+    \node[box=cTrainB, right=14mm of qpool, text width=36mm] (mix) {Pair mixer\\quality : TAM $=$ 70 : 30};
+    \node[box=cTrainB, below=of mix, text width=36mm] (policy) {\textbf{Policy} $\pi_\theta$\\(init.\ from SFT, LR $5{\times}10^{-6}$, 1 epoch)};
+    \node[box=cTrainB, below=6mm of policy, text width=36mm, minimum height=19mm] (loss) {%
+      $\mathcal{L}=\mathcal{L}^{\gamma}_{\text{CPO}}+\lambda\,\mathcal{L}_{\text{NLL}}+\mu\,\mathcal{L}_{\text{anc}}$ (Eq.~\ref{eq:loss})\\[2pt]
+      \tiny weight 1 on edited-span tokens, $\gamma{=}0.1$ elsewhere\\
+      \tiny $\beta{=}0.1,\ \lambda{=}1,\ \mu{=}1$\\
+      \tiny anchor uses precomputed $\log\pi_{\text{ref}}(y^{+}_t)$};
+    \node[box=cTrainB, below=of loss, text width=36mm, fill=cTrain] (tamcpo) {\textbf{TAM-CPO model}\\(seeds 42--44)};
+    \draw[arr] (mix) -- (policy);
+    \draw[arr] ($(policy.south west)+(5mm,0)$) -- node[left, note]{log-probs} ++(0,-6mm);
+    \draw[arr] ($(loss.north east)+(-5mm,0)$) -- node[right, note]{update} ++(0,6mm);
+    \draw[arr] (loss) -- (tamcpo);
+    % (e) evaluation
+    \node[box=cEvalB, right=14mm of mix, text width=36mm] (gen) {Translate test sets\\greedy decoding};
+    \node[box=cEvalB, below=of gen, text width=36mm] (surf) {\textbf{Translation quality}\\chrF, chrF++, COMET-22,\\CometKiwi, MetricX-24 (+QE)\\(FLORES-200 devtest)};
+    \node[box=cEvalB, below=of surf, text width=36mm] (tamacc) {\textbf{Gen-TAM accuracy}\\Stanza + rules scorer, checked\\on HDTB gold and by an LLM judge\\(1{,}003 in-domain; 1{,}028 OOD)};
+    \node[box=cEvalB, below=of tamacc, text width=36mm] (stats) {\textbf{Significance vs.\ SFT}\\exact McNemar (gen-TAM);\\paired bootstrap (metrics)};
+    \draw[arr] (gen) -- (surf); \draw[arr] (surf) -- (tamacc); \draw[arr] (tamacc) -- (stats);
+    \draw[arr] (tamcpo.east) -- ++(4mm,0) |- (gen.west);
+    % cross-stage arrows
+    \draw[arr] (bpcc.east) -- (tampool.west);
+    \coordinate (busY) at ($(tampairs.south)+(0,-6mm)$);
+    \coordinate (busX) at ($(qpairs.east)!0.5!(mix.west)$);
+    \draw[line width=0.6pt, draw=black!70] (tampairs.south) -- (tampairs.south |- busY);
+    \draw[line width=0.6pt, draw=black!70] (qpairs.south) -- (qpairs.south |- busY);
+    \draw[arr] (tampairs.south |- busY) -- (busX |- busY) |- (mix.west);
+    \fill[black!70] (qpairs.south |- busY) circle (1pt);
+    % stage frames
+    \begin{scope}[on background layer]
+      \node[stage=cDataB, fill=cData!40, fit=(bpcc)(pisft)] (fA) {};
+      \node[stage=cTamB, fill=cTam!40, fit=(tampool)(tampairs)] (fB1) {};
+      \node[stage=cQualB, fill=cQual!40, fit=(qpool)(qpairs)] (fB2) {};
+      \node[stage=cTrainB, fill=cTrain!40, fit=(mix)(tamcpo)] (fC) {};
+      \node[stage=cEvalB, fill=cEval!60, fit=(gen)(stats)] (fD) {};
+    \end{scope}
+    \node[lab, text=cDataB] at (fA.north west) {(a) Supervised fine-tuning};
+    \node[lab, text=cTamB] at (fB1.north west) {(b) TAM minimal pairs};
+    \node[lab, text=cQualB] at (fB2.north west) {(c) Quality pairs};
+    \node[lab, text=cTrainB] at (fC.north west) {(d) TAM-CPO training};
+    \node[lab, text=cEvalB] at (fD.north west) {(e) Evaluation};
+  \end{tikzpicture}}
+  \caption{TAM-CPO pipeline. (a) The SFT model is trained on one BPCC pool.
+           (b) Rule-based TAM negatives and (c) CometKiwi-ranked quality pairs are
+           built from two further disjoint pools. (d) The mixed pairs continue
+           training the SFT adapter with the TAM-CPO objective. (e) Outputs are scored
+           for translation quality and with the validated gen-TAM measure.}
+  \label{fig:pipeline}
+\end{figure*}
+
+\subsection{TAM Negatives}
+\label{sec:negatives}
+
+Fig.~\ref{fig:pipeline} shows the complete pipeline: three disjoint BPCC pools
+feed SFT, TAM negative generation and quality-pair construction, and the mixed
+pairs train the SFT policy with the objective of Section~\ref{sec:loss}.
+
+Given a source $x$ and a reference $y^+$ with main-clause TAM $\tau$, we rewrite only
+the main-clause verb group of $y^+$ so that it expresses a different, plausible TAM
+(Table~\ref{tab:rules}); all other tokens are kept, so $y^-$ is intended to be a
+grammatical sentence that contradicts $x$. On the Stanza~\cite{qi2020stanza} UD
+parse, the pipeline (1)~finds the root verb and its auxiliaries and classifies the
+TAM, (2)~rewrites the verb group with the rule for that class, keeping gender and
+number agreement, handling passives and copulas and dropping the ergative \hi{ne}
+when the new form is habitual, and (3)~tags the English main verb with spaCy and
+keeps the pair as \emph{English-verified} only if the English TAM is compatible with
+$\tau$. An audit script checks every pair file for known rule bugs.
+Grammaticality is intended by the rules, not checked by a parser; a blind LLM
+check of a sample, which found an agreement error in one rule, is reported in
+Section~\ref{sec:validation}.
+
+\begin{table}[t]
+  \caption{Rule families (romanised; edited auxiliaries in bold).}
+  \label{tab:rules}
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    $y^+$ category & $y^+$ & $y^-$ \\
+    \midrule
+    Progressive     & \hi{jaa \textbf{rahaa thaa}} & \hi{jaa\textbf{taa thaa}} (habitual) \\
+    Perfective      & \hi{\textbf{gayaa}}          & \hi{jaa\textbf{taa thaa}} (habitual) \\
+    Present perfect & \hi{khaa \textbf{liyaa hai}} & \hi{khaa\textbf{yaa thaa}} (pluperfect) \\
+    Future          & \hi{aa\textbf{egaa}}         & \hi{aa\textbf{taa hai}} (present) \\
+    Imperative      & \hi{jaa\textbf{o}}           & \hi{jaa\textbf{taa hai}} (indicative) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+On a pool of 40{,}000 BPCC sources, about three quarters yield no pair (no rule
+covers the main-clause TAM, e.g.\ copular, habitual or modal clauses, or the parse is
+ambiguous), leaving 9{,}239 pairs; English verification keeps 6{,}821 (perfective
+5{,}363, present perfect 869, future 321, progressive 242, imperative 26).
+Training draws 1{,}448 of them at random (perfective 1{,}136, present perfect 181,
+future 71, progressive 56, imperative 4).
+
+\subsection{Quality Pairs}
+
+For 5{,}000 sources from a separate BPCC pool, the SFT model samples $k\!=\!8$
+translations (temperature 0.8, top-$p$ 0.95). CometKiwi, chosen because it ranks
+the model's own samples without a reference, picks the best as $y^+$ and the worst as
+$y^-$. Of the 5{,}000 sources, 1{,}608 are dropped for a margin below 0.05, 11
+because all samples are identical and 3 because $y^+$ scores below 0.6, leaving
+3{,}378 pairs.
+
+\subsection{Objective}
+\label{sec:loss}
+
+Let $\pi_\theta$ be the policy (the SFT LoRA adapter, trained further) and
+$\pi_\text{ref}$ the frozen SFT adapter. On the subword token IDs of the two targets
+(prompt and padding masked), the \emph{edited span} is everything between the longest
+common prefix and suffix of $y^+$ and $y^-$; each target gets its own mask $d_t$
+(1 inside the span), and the whole target if the span is empty. The span may include
+unchanged tokens between two edits (e.g.\ a dropped \hi{ne}), and for quality pairs it
+usually covers most of the sentence. With
+$S(y)=\sum_t[d_t+\gamma(1-d_t)]\log\pi_\theta(y_t|x,y_{<t})$, a sum that is not
+length-normalized, the loss is
+\begin{equation}
+  \mathcal{L} = -\log\sigma\bigl(\beta[S(y^+)-S(y^-)]\bigr)
+  + \lambda\mathcal{L}_\text{NLL}(y^+) + \mu\mathcal{L}_\text{anc}(y^+),
+  \label{eq:loss}
+\end{equation}
+where $\mathcal{L}_\text{NLL}$ is the mean token NLL of $y^+$ and
+$\mathcal{L}_\text{anc}$ is the mean over all tokens of $y^+$ of
+$\tfrac12[\log\pi_\theta(y^+_t|\cdot)-\log\pi_\text{ref}(y^+_t|\cdot)]^2$, a quadratic
+penalty on changes in chosen-token log-probabilities relative to SFT
+(precomputed, so one model fits on the GPU). We use $\beta\!=\!0.1$, $\gamma\!=\!0.1$,
+$\lambda\!=\!\mu\!=\!1$; sequence-level CPO is $\gamma\!=\!1,\mu\!=\!0$.
+Quality and TAM pairs are mixed 70:30.
+
+\subsection{Evaluation}
+\label{sec:eval}
+
+\textbf{Gen-TAM.} Contrastive likelihood tests saturate (99.2--100\% for all
+systems), so each system translates the source freely (greedy) and the Stanza
+pipeline labels the main-clause TAM of the output. An item is correct if the label
+matches the reference's TAM. \emph{The primary metric is accuracy over all items},
+with unparseable outputs counted as wrong, the same population used by the exact
+McNemar tests; we also give the parse rate. McNemar counts are written as
+``SFT-only correct vs.\ system-only correct''.
+The in-domain set has 1{,}003 English-verified items: 852 from the last 5{,}000 BPCC
+sources (1{,}148 yield a pair, 852 pass English verification) and 151 from FLORES-200
+dev. FLORES dev was used to monitor training and its pairs were inspected while the
+rules were debugged; hyperparameters were set a priori, not tuned. We therefore also
+report the \emph{clean} 852-item BPCC subset, which played no role in development.
+Out-of-domain (OOD) items come from FLORES-200 devtest (140), IN22-Gen (162),
+IN22-Conv (164)~\cite{gala2023indictrans2} and NTREX-128~\cite{federmann2022ntrex}
+(562).
+
+\textbf{Translation quality} is measured on FLORES-200 devtest~\cite{nllb2022}
+(1{,}012 sentences), and each metric has a specific role.
+\emph{chrF}~\cite{popovic2015chrf} and chrF++ (sacreBLEU~\cite{post2018call})
+compare character $n$-grams, which suits Hindi's rich inflection better than BLEU
+and lets us compare with prior En$\to$Hi work; they show whether TAM training
+disturbs surface content. \emph{COMET-22}~\cite{rei2022comet22} is a reference-based
+neural metric with high correlation with human judgments.
+\emph{CometKiwi}~\cite{rei2023cometkiwi} is reference-free and is also the model
+that ranks our quality pairs, so it could reward fitting to itself.
+\emph{MetricX-24}~\cite{juraska2024metricx24}, in reference-based and QE mode,
+comes from a different model family and therefore checks the COMET-family scores
+independently. Corpus-level differences use paired bootstrap
+tests~\cite{koehn2004significance} against SFT; gen-TAM uses the exact McNemar test,
+since each item gives a paired correct/incorrect outcome.
+
+\section{Experimental Setup}
+\label{sec:setup}
+
+BPCC~\cite{gala2023indictrans2} (seed subset) is shuffled once and split into
+disjoint pools: 20{,}000 pairs for SFT, 40{,}000 sources for TAM pairs, 5{,}000 for
+quality pairs and the last 5{,}000 for the challenge set.
+We use Llama-3.1-8B-Instruct~\cite{grattafiori2024llama3}: its weights are open, it
+fits on one 16\,GB T4 with 4-bit QLoRA~\cite{dettmers2023qlora}, and TAM errors are
+an LLM-translator problem. LoRA: $r\!=\!16$, $\alpha\!=\!32$, dropout 0.05 on all
+attention and MLP projections. SFT: 1 epoch, LR $2\!\times\!10^{-4}$, 16 sequences
+per update. Preference training (PO): the SFT adapter is trained for 1 more epoch,
+LR $5\!\times\!10^{-6}$, 16 pairs per update, maximum length 256 (about 95 min on a T4).
+All PO systems start from the same adapter:
+\emph{Sys.~2} quality pairs only, sequence-level CPO (differs from Sys.~6 in data and
+loss); \emph{Sys.~3} as Sys.~6 but the TAM negatives are replaced by random-noise
+versions of the same positives (word deletion, swap or replacement, $p\!=\!0.15$), so
+only $y^-$ differs; \emph{Sys.~4} same data, NLL plus unlikelihood~\cite{welleck2020neural}
+on the edited tokens of $y^-$ (NSL-MT style); \emph{Sys.~5} TAM pairs only (4{,}826);
+\emph{Sys.~6a} sequence-level CPO on the Sys.~6 data; \emph{Sys.~6b/6c}
+category-balanced TAM sampling (round-robin) from the 242 progressive pairs or from a
+pool enlarged with 1{,}601 new English-verified progressive pairs mined from fresh
+BPCC data (367 progressive pairs used); \emph{Sys.~6} TAM-CPO, seeds 42--44;
+\emph{Sys.~7} CometKiwi reranking of 8 samples plus the greedy output of s42.
+
+\section{Results}
+\label{sec:results}
+
+\begin{table*}[t]
+  \caption{FLORES-200 devtest En$\to$Hi quality and gen-TAM accuracy. Gen-TAM:
+           \% of \emph{all} items whose output has the reference TAM (unparsed = wrong);
+           In = 1{,}003 in-domain items, Clean = 852-item BPCC subset never used in
+           development; prog ($n\!=\!47$) and pp (present perfect, $n\!=\!120$) on In.
+           $p$: exact McNemar vs.\ SFT on In (SFT-only / system-only correct).
+           Kiwi = CometKiwi, MX = MetricX-24, MX-QE = its QE mode (MX: lower is better). chrF++ of every Sys.~6 seed is within 0.15 of SFT
+           (bootstrap $p\geq0.36$; s42 $p\!=\!0.96$).}
+  \label{tab:main}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{2.6pt}
+  \begin{tabular}{@{}lccccc|cccccl@{}}
+    \toprule
+    & \multicolumn{5}{c|}{Translation quality} & \multicolumn{6}{c}{Gen-TAM} \\
+    System & chrF & COMET & Kiwi & MX & MX-QE & In & Clean & parse & prog & pp & $p$ (counts) \\
+    \midrule
+    IndicTrans2-1B            & 60.83 & 81.57 & 85.14 & 2.736 & 2.528 & 93.0 & 94.1 & 96.1 & 97.9 & 96.7 & $<$0.001 (28/76) \\
+    Llama zero-shot           & 48.86 & 76.25 & 81.33 & 4.145 & 3.345 & 82.7 & 83.6 & 94.0 & 68.1 & 85.0 & $<$0.001 (105/49) \\
+    \midrule
+    SFT (baseline)            & 52.45 & 78.66 & 83.38 & 3.482 & 2.877 & 88.2 & 90.0 & 95.4 & 72.3 & 92.5 & --- \\
+    Sys.~2 quality-only CPO   & 52.66 & 78.87 & 83.77 & 3.374 & 2.758 & 88.2 & 90.1 & 95.3 & 76.6 & 91.7 & 1.0 (21/21) \\
+    Sys.~3 noise negatives    & 52.60 & 79.04 & 83.84 & 3.330 & 2.746 & 89.0 & 90.7 & 95.3 & 78.7 & 92.5 & 0.23 (13/21) \\
+    Sys.~4 unlikelihood       & 49.97 & 77.11 & 82.31 & 3.867 & 3.100 & 89.8 & 91.8 & 96.1 & 55.3 & 91.7 & 0.10 (34/50) \\
+    Sys.~5 TAM pairs only     & 52.34 & 78.45 & 83.20 & 3.529 & 2.896 & 91.5 & 93.2 & 95.8 & 76.6 & 95.0 & $<$0.001 (13/46) \\
+    Sys.~6a sequence-level    & 52.80 & 78.99 & 83.98 & 3.304 & 2.696 & 90.3 & 92.4 & 96.1 & 68.1 & 94.2 & 0.017 (25/46) \\
+    Sys.~6b balanced          & 52.49 & 78.94 & 83.79 & 3.353 & 2.756 & 90.9 & 92.6 & 95.7 & 83.0 & 95.0 & $<$0.001 (12/39) \\
+    Sys.~6c balanced, +prog   & 52.63 & 78.90 & 83.80 & 3.369 & 2.775 & 90.8 & 92.7 & 95.6 & 83.0 & 95.0 & $<$0.001 (11/37) \\
+    \midrule
+    \textbf{Sys.~6 TAM-CPO s42} & 52.50 & 78.94 & 83.80 & 3.337 & 2.749 & \textbf{91.0} & \textbf{93.0} & 95.6 & 74.5 & 95.8 & $<$0.001 (13/41) \\
+    Sys.~6 TAM-CPO s43        & 52.58 & 79.01 & 83.80 & 3.319 & 2.733 & 90.7 & 92.7 & 95.6 & 74.5 & 95.8 & $<$0.001 (13/38) \\
+    Sys.~6 TAM-CPO s44        & 52.63 & 78.95 & 83.78 & 3.337 & 2.747 & 90.7 & 92.7 & 95.6 & 74.5 & 95.0 & $<$0.001 (14/39) \\
+    \rowcolor{gray!10}
+    Sys.~6 mean (3 seeds)     & 52.57 & 78.97 & 83.79 & 3.331 & 2.743 & 90.8 & 92.8 & & & & \\
+    Sys.~7 QE reranking       & 51.91 & 80.62 & 85.88 & 2.937 & 2.351 & 87.4 & 88.5 & 94.8 & 68.1 & 86.7 & 0.46 (49/41) \\
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
+\subsection{Main Result}
+
+Table~\ref{tab:main} reports every system: translation quality on FLORES-200 devtest
+(left) and gen-TAM accuracy on the in-domain and clean sets with per-category scores
+and McNemar tests (right). The primary comparison is TAM-CPO (Sys.~6) against SFT.
+Gen-TAM rises from 88.2\% to 90.8\% of all in-domain items (mean of three seeds; each
+seed $p\!<\!0.001$), i.e.\ 26 fewer TAM errors per 1{,}000 sentences, removing 22\% of
+SFT's TAM errors. On the clean subset the gain is the same (90.0$\to$92.8\%; each
+seed $p\!<\!0.001$), so it does not depend on the FLORES-dev items. The seeds do not
+differ from each other ($p\!\geq\!0.45$). Most of the gain is on present perfect
+(92.5$\to$95.8\%); progressive changes little (72.3$\to$74.5\%, $n\!=\!47$).
+chrF++ is unchanged, while COMET-22 (+0.28, $p\!=\!0.004$), MetricX-24
+($-$0.15, $p\!<\!0.001$) and both QE metrics (CometKiwi +0.42, MetricX-24 QE $-$0.13,
+both $p\!<\!0.001$) improve slightly for every seed. Since a TAM edit changes a few
+characters, a flat chrF is expected; the two QE metrics come from different model
+families and agree. TAM-CPO does not simply produce the present perfect more often:
+it outputs it 128 times on the 1{,}003 items (references 120, SFT 118), and only 13
+times (SFT 7) on the 883 items whose reference is not present perfect.
+
+\subsection{Ablations}
+
+The ablation rows of Table~\ref{tab:main} (Sys.~2--7) and the loss variants in
+Table~\ref{tab:robust} isolate the parts of the method. All comparisons below are
+direct McNemar tests against TAM-CPO s42 on the in-domain items and are exploratory.
+\textbf{Targeted negatives drive the gain.} Quality-only CPO (Sys.~2) gains nothing
+over SFT and is below s42 (12 vs.\ 40, $p\!=\!0.0001$). Replacing only the TAM
+negatives by random noise (Sys.~3) also loses to s42 (7 vs.\ 27, $p\!=\!0.0008$).
+TAM pairs alone (Sys.~5) match s42 ($p\!=\!0.46$) but are slightly worse on every
+quality metric, so the quality pairs mainly protect quality.
+\textbf{Preference pairs vs.\ a penalty.} Unlikelihood on the same negatives (Sys.~4)
+loses 2.6 chrF++ and 1.5 COMET-22 and its progressive collapses to 55.3\%; its TAM
+difference from s42 is not significant ($p\!=\!0.18$).
+\textbf{Loss components.} Sequence-level CPO (Sys.~6a; no span weighting and no
+anchor) is 0.7 points lower than s42, not significantly ($p\!=\!0.26$).
+Table~\ref{tab:robust} separates the two components: without the anchor
+($\mu\!=\!0$) gen-TAM is 90.5\% (vs.\ s42 $p\!=\!0.33$; chrF 52.7), and without span
+weighting ($\gamma\!=\!1$) it is 90.7\% ($p\!=\!0.55$; chrF 52.6); all three loss
+variants stay significantly above SFT ($p\!\leq\!0.017$). A shared-token weight of $\gamma\!=\!0.3$ gives the
+same result as 0.1, while a stronger preference scale ($\beta\!=\!0.3$) is worse
+($p\!=\!0.004$). We therefore present span weighting and the anchor as design
+choices, not as established improvements.
+\textbf{Balancing.} Category-balanced sampling (Sys.~6b) raises in-domain progressive
+from 74.5 to 83.0\% without changing overall gen-TAM ($p\!=\!1.0$ vs.\ s42). A 7.6
+times larger English-verified progressive pool (1{,}843 instead of 242 pairs, of which
+367 instead of 242 are used) adds nothing further (Sys.~6c: 83.0\%).
+\textbf{QE reranking undoes the gain.} Reranking s42 samples with CometKiwi (Sys.~7)
+raises every neural metric (COMET-22 +1.96 over SFT) but lowers gen-TAM to 87.4\%
+(24 vs.\ 60 against s42, $p\!=\!0.0001$): selecting by QE trades TAM correctness for
+other aspects of quality.
+
+\begin{table}[t]
+  \caption{Robustness checks (gen-TAM, \% of all items). $p$ vs.\ the comparison in
+           brackets (exact McNemar, counts as baseline-only / system-only correct).}
+  \label{tab:robust}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{2.5pt}
+  \begin{tabular}{@{}lccl@{}}
+    \toprule
+    Variant (Llama, seed 42) & In & Clean & $p$ [vs.\ s42] \\
+    \midrule
+    TAM-CPO ($\gamma\!=\!0.1,\mu\!=\!1,\beta\!=\!0.1$) & 91.0 & 93.0 & --- \\
+    $\gamma\!=\!0.3$                                 & 91.0 & 92.8 & 1.0 (1/1) \\
+    $\beta\!=\!0.3$                                  & 89.6 & 91.3 & 0.004 (18/4) \\
+    no anchor ($\mu\!=\!0$)                          & 90.5 & 92.7 & 0.33 (11/6) \\
+    no span weighting ($\gamma\!=\!1$)               & 90.7 & 92.5 & 0.55 (7/4) \\
+    neither (Sys.~6a)                                & 90.3 & 92.4 & 0.26 (18/11) \\
+    MetricX-24 QE quality pairs                      & 89.7 & 91.7 & 0.015 (19/6) \\
+    \midrule
+    Qwen2.5-7B             & & & [vs.\ Qwen SFT] \\
+    \quad zero-shot        & 70.8 & 71.5 & \\
+    \quad SFT              & 82.9 & 83.8 & --- \\
+    \quad TAM-CPO          & 85.1 & 86.2 & 0.028 (39/62) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Robustness}
+
+Table~\ref{tab:robust} collects the robustness checks: the loss-component and
+hyperparameter variants discussed above, a different QE model and a second base LLM.
+\textbf{QE model.} Rebuilding the quality pairs with MetricX-24 in QE mode instead of
+CometKiwi (only 605 of 3{,}378 pairs are identical) keeps the direction of the TAM
+gain but shrinks it (89.7\%; vs.\ SFT 22 vs.\ 37, $p\!=\!0.067$; below s42,
+$p\!=\!0.015$), mostly on present perfect and progressive. Which quality pairs fill
+the mix therefore matters.
+\textbf{Second base LLM.} With the same data, hyperparameters and seed, TAM-CPO on
+Qwen2.5-7B-Instruct~\cite{qwen2025qwen25} (much weaker on Hindi: devtest chrF 43.9
+after SFT, 44.3 after TAM-CPO) improves gen-TAM in domain (82.9$\to$85.1\%,
+$p\!=\!0.028$; clean subset $p\!=\!0.033$) and on the 1{,}028 OOD items
+(76.6$\to$80.3\%, 38 vs.\ 76, $p\!<\!0.001$), mostly on present
+perfect; its progressive drops ($n\!=\!47$), as for the unbalanced Llama runs. The
+quality pairs come from Llama samples and are off-policy for Qwen.
+
+\subsection{Out-of-Domain Evaluation}
+
+\begin{table}[t]
+  \caption{OOD gen-TAM (\% of all items). $p$: exact McNemar vs.\ SFT on the 1{,}028
+           pooled items.}
+  \label{tab:ood}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{1.4pt}
+  \begin{tabular}{@{}lcccccl@{}}
+    \toprule
+    System & FLORES & IN22-G & IN22-C & NTREX & Pooled & $p$ (counts) \\
+    \midrule
+    IndicTrans2-1B  & 92.9 & 87.7 & 86.0 & 89.7 & 89.2 & $<$0.001 (53/115) \\
+    Llama zero-shot & 83.6 & 82.7 & 78.0 & 74.6 & 77.6 & $<$0.001 (121/64) \\
+    Llama SFT       & 87.9 & 87.7 & 79.9 & 81.7 & 83.2 & --- \\
+    \midrule
+    TAM-CPO s42     & 90.0 & 89.5 & 82.3 & 83.3 & 85.0 & 0.023 (22/41) \\
+    TAM-CPO s43     & 90.7 & 89.5 & 81.1 & 82.7 & 84.6 & 0.082 (25/40) \\
+    TAM-CPO s44     & 91.4 & 88.3 & 80.5 & 82.9 & 84.5 & 0.120 (28/42) \\
+    6a seq.-level   & 89.3 & 90.7 & 82.9 & 84.0 & 85.6 & 0.008 (29/54) \\
+    6b balanced     & 90.7 & 88.9 & 81.7 & 84.0 & 85.3 & 0.014 (26/48) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+On the first three OOD sets (466 items) the s42 gain over SFT was borderline
+($p\!=\!0.064$). We then added NTREX-128 and evaluated all seeds, so this extended
+analysis is exploratory. Table~\ref{tab:ood} lists gen-TAM per OOD set and pooled,
+for the baselines, the three seeds and two PO variants. On the 1{,}028 pooled items every seed
+and every PO variant is above SFT, but per seed the test is significant only for
+s42. Averaging the three seeds per item, the gain is +1.6 points (95\% CI [0.1, 3.0],
+paired bootstrap over items, $p\!=\!0.034$); this interval reflects item sampling
+for these three runs, not the variation of future training seeds. The expanded
+evaluation thus supports a modest improvement, about half the in-domain gain; the
+LLM judge finds the s42 OOD gain significant as well (Section~\ref{sec:validation}).
+IN22-Conv, rich in future and progressive items, is hardest for all LLM systems.
+
+\subsection{Scorer Validation and LLM Judge}
+\label{sec:validation}
+
+\textbf{Scorer vs.\ gold.} TAM labels derived from the linguist-annotated
+morphological features of UD Hindi-HDTB~\cite{palmer2009hindi}, without our rules,
+agree with the scorer on 94.2\% of 1{,}070 test sentences (perfective F$_1$ 93.6,
+present perfect 92.1, progressive 91.4, future 94.6). Its weakest point is
+progressive precision (85.1\%): continuatives such as \hi{boltaa rahaa} are tagged
+progressive.
+\textbf{LLM judge.} A Qwen2.5-32B-Instruct judge, prompted independently with invented
+few-shot examples and blind to system and gold label, reads the source and output and
+labels the main-clause TAM. It agrees with HDTB gold on 95.4\% and with the scorer on
+89.2\% of 8{,}124 MT outputs ($\kappa\!=\!0.81$). Re-scored by the judge (all items),
+gen-TAM rises from 91.8\% (SFT) to 93.5\% (s42; 10 vs.\ 27, $p\!=\!0.008$) in domain,
+with IndicTrans2 at 94.5\%, and from 88.0 to 90.3\% on the 1{,}028 OOD items
+(17 vs.\ 40, $p\!=\!0.003$; scorer $p\!=\!0.023$). Agreement with an independently prompted judge reduces the concern that
+the gain is an artifact of the rule-based scorer, but neither replaces human
+judgment; the judge itself often reads the past progressive as past perfect.
+\textbf{Grammaticality of negatives.} Shown single sentences without source or
+origin, the judge is strict even on human references: it rates 68.2\% of the
+references of 506 sampled training pairs grammatical, 60.9\% of their TAM negatives
+and 12.5\% of 200 random-noise corruptions, so it does separate broken Hindi. Paired
+by item, it flags 71 negatives whose reference it accepts and 36 the other way round
+($p\!<\!0.001$): about 7\% of negatives gain a grammar error. Most of these (34) are
+perfective negatives with an ergative subject, where the rule dropped \hi{ne} but
+left the habitual verb agreeing with the object (\hi{ve \ldots pratinidhitva
+kar\textbf{taa thaa}} instead of \hi{kar\textbf{te the}}); this affects 578 of the
+1{,}448 training negatives. \PEND{effect of retraining with the corrected rule}
+
+\subsection{Examples and Limits}
+
+The scorer marks a different TAM as wrong even when it may be an acceptable
+translation. For example, for \emph{``A new iPhone has come out each year since
+2016''} SFT's progressive \hi{aa rahaa hai} is counted wrong against the reference's
+present perfect. Clear fixes also occur:
+\emph{``\ldots some of them are singing in the van''}, SFT habitual \hi{gaate hain},
+TAM-CPO progressive \hi{gaa rahe hain}. Without a human judgment of such cases,
+gen-TAM measures agreement with the reference's TAM, not translation error.
+\PEND{human TAM evaluation (two annotators) and the 0--5 quality rating, when collected}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Rule-generated, source-verified TAM negatives improve the TAM fidelity of an
+English$\to$Hindi LLM translator: 88.2$\to$90.8\% of all in-domain items over three
+seeds (26 fewer errors per 1{,}000 sentences), the same on a clean held-out subset,
+with slightly better neural metrics and unchanged chrF++. Quality-only pairs, random
+negatives and QE reranking do not produce this gain. It is smaller out of domain,
+holds for a second base LLM, and shrinks when another QE model builds the quality
+pairs. The separate benefits of span weighting and the anchor are not established
+here, and the progressive remains weak.
+
+\textbf{Future work.} The most pressing step is human validation: bilingual
+annotators should judge whether each output preserves the source's tense, aspect and
+mood, so that gen-TAM is no longer tied to the reference's TAM. The rule pipeline
+itself can be improved, both by checking the grammaticality of every negative before
+training and by replacing hand-set category balancing with informed pair
+selection~\cite{cui2025crpo}, which may finally address the progressive. Because the
+rules are written per language, the method can be carried over to other
+morphologically rich Indian languages such as Marathi and Bengali. Finally, combining
+TAM negatives with human post-edits as quality pairs~\cite{dhaipule2026stalepo} could
+improve general quality and TAM fidelity together.
+
+\textbf{Availability.} The code, TAM rules, scorer, prompts, data-split
+identifiers, system outputs and the Hindi TAM challenge set will be released at
+\url{https://github.com/atwalsahil31/tamcpo-nmt}, the code under the MIT
+license and the data under CC BY-SA 4.0, following the FLORES-200 license.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

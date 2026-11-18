@@ -1,0 +1,12 @@
+transformers==4.51.3
+peft>=0.14,<0.18
+bitsandbytes
+accelerate
+datasets
+sentencepiece
+sacrebleu
+stanza
+spacy
+unbabel-comet
+pytorch-lightning>=2
+vllm

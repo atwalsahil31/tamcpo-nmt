@@ -1,0 +1,185 @@
+{
+ "model": "Qwen/Qwen2.5-32B-Instruct-AWQ",
+ "hdtb": {
+  "judge_acc_eval_classes": 0.9542,
+  "n": 1070,
+  "per_class_recall": {
+   "perf": 0.9665,
+   "pres_perf": 0.9259,
+   "prog": 0.9333,
+   "fut": 0.9691,
+   "imp": 1.0
+  },
+  "stanza_acc_same_items": 0.9421
+ },
+ "agreement": {
+  "n": 8124,
+  "label_raw": 0.8918,
+  "label_kappa": 0.8094,
+  "correct_raw": 0.9055,
+  "correct_kappa": 0.5461,
+  "unparsed_judge": 6
+ },
+ "gen_tam": {
+  "in:base": {
+   "n": 1003,
+   "judge_acc": 87.8,
+   "scorer_acc": 82.7,
+   "judge_prog": 57.4,
+   "judge_fut": 82.8,
+   "judge_pres_perf": 89.2,
+   "mcnemar_vs_sft_judge": [
+    73,
+    33,
+    0.00013
+   ],
+   "mcnemar_vs_sft_scorer": [
+    105,
+    49,
+    1e-05
+   ]
+  },
+  "in:it2": {
+   "n": 1003,
+   "judge_acc": 94.5,
+   "scorer_acc": 93.0,
+   "judge_prog": 83.0,
+   "judge_fut": 85.9,
+   "judge_pres_perf": 95.8,
+   "mcnemar_vs_sft_judge": [
+    28,
+    55,
+    0.00404
+   ],
+   "mcnemar_vs_sft_scorer": [
+    28,
+    76,
+    0.0
+   ]
+  },
+  "in:po": {
+   "n": 1003,
+   "judge_acc": 93.5,
+   "scorer_acc": 91.0,
+   "judge_prog": 68.1,
+   "judge_fut": 85.9,
+   "judge_pres_perf": 96.7,
+   "mcnemar_vs_sft_judge": [
+    10,
+    27,
+    0.00763
+   ],
+   "mcnemar_vs_sft_scorer": [
+    13,
+    41,
+    0.00018
+   ]
+  },
+  "in:ref": {
+   "n": 1003,
+   "judge_acc": 96.5,
+   "scorer_acc": 99.9,
+   "judge_prog": 87.2,
+   "judge_fut": 87.5,
+   "judge_pres_perf": 97.5,
+   "mcnemar_vs_sft_judge": [
+    21,
+    68,
+    0.0
+   ],
+   "mcnemar_vs_sft_scorer": [
+    1,
+    118,
+    0.0
+   ]
+  },
+  "in:sft": {
+   "n": 1003,
+   "judge_acc": 91.8,
+   "scorer_acc": 88.2,
+   "judge_prog": 63.8,
+   "judge_fut": 85.9,
+   "judge_pres_perf": 93.3
+  },
+  "ood:base": {
+   "n": 1028,
+   "judge_acc": 84.4,
+   "scorer_acc": 77.6,
+   "judge_prog": 72.2,
+   "judge_fut": 90.4,
+   "judge_pres_perf": 86.3,
+   "mcnemar_vs_sft_judge": [
+    88,
+    51,
+    0.00215
+   ],
+   "mcnemar_vs_sft_scorer": [
+    121,
+    64,
+    3e-05
+   ]
+  },
+  "ood:it2": {
+   "n": 1028,
+   "judge_acc": 91.9,
+   "scorer_acc": 89.2,
+   "judge_prog": 81.1,
+   "judge_fut": 92.8,
+   "judge_pres_perf": 93.9,
+   "mcnemar_vs_sft_judge": [
+    42,
+    82,
+    0.00042
+   ],
+   "mcnemar_vs_sft_scorer": [
+    53,
+    115,
+    0.0
+   ]
+  },
+  "ood:po": {
+   "n": 1028,
+   "judge_acc": 90.3,
+   "scorer_acc": 85.0,
+   "judge_prog": 73.3,
+   "judge_fut": 95.2,
+   "judge_pres_perf": 90.8,
+   "mcnemar_vs_sft_judge": [
+    17,
+    40,
+    0.0032
+   ],
+   "mcnemar_vs_sft_scorer": [
+    22,
+    41,
+    0.02257
+   ]
+  },
+  "ood:ref": {
+   "n": 1028,
+   "judge_acc": 93.6,
+   "scorer_acc": 99.5,
+   "judge_prog": 80.0,
+   "judge_fut": 94.4,
+   "judge_pres_perf": 93.9,
+   "mcnemar_vs_sft_judge": [
+    32,
+    89,
+    0.0
+   ],
+   "mcnemar_vs_sft_scorer": [
+    0,
+    168,
+    0.0
+   ]
+  },
+  "ood:sft": {
+   "n": 1028,
+   "judge_acc": 88.0,
+   "scorer_acc": 83.2,
+   "judge_prog": 75.6,
+   "judge_fut": 91.2,
+   "judge_pres_perf": 89.3
+  }
+ }
+}

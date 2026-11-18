@@ -1,0 +1,15 @@
+The data in this repository (the data/ and results/ directories) are licensed under the
+Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0).
+
+Full legal text: https://creativecommons.org/licenses/by-sa/4.0/legalcode
+Summary:         https://creativecommons.org/licenses/by-sa/4.0/
+
+You may share and adapt the data for any purpose, provided you give appropriate credit
+(cite the paper), indicate if changes were made, and distribute your contributions under
+the same license.
+
+The data are derived from third-party corpora whose terms also apply:
+  - FLORES-200 (CC BY-SA 4.0)
+  - BPCC, Bharat Parallel Corpus Collection (CC0 / CC BY 4.0, depending on the subset)
+  - IN22-Gen and IN22-Conv (CC BY 4.0)
+  - NTREX-128 (see its repository for the license)
