@@ -1,5 +1,7 @@
 # TAM-CPO: TAM-Targeted Preference Optimization for LLM-Based English-to-Hindi MT
 
+[![checks](https://github.com/atwalsahil31/tamcpo-nmt/actions/workflows/checks.yml/badge.svg)](https://github.com/atwalsahil31/tamcpo-nmt/actions/workflows/checks.yml)
+
 Code and data for the paper *TAM-Targeted Preference Optimization for LLM-Based English-to-Hindi Machine
 Translation* (Sahil Atwal, Hari Singh, Aman Sharma; JUIT Waknaghat).
 
@@ -25,10 +27,11 @@ slightly.
 | `src/llm_judge.py`, `src/gram_judge.py` | Qwen2.5-32B LLM judge for TAM labels and for grammaticality of negatives |
 | `src/make_kaggle.py` | Packs a script into a Kaggle kernel (all experiments ran on Kaggle T4 GPUs) |
 | `data/pairs/` | TAM pairs: training pool, held-out challenge set, FLORES dev, OOD sets |
-| `data/hindi_tam_challenge/` | The Hindi TAM challenge set (1,003 English-verified items) |
+| `data/hindi_tam_challenge/` | The Hindi TAM challenge set (1,003 English-verified items: 852 held-out + 151 FLORES dev) |
 | `data/quality/` | The 3,378 CometKiwi-ranked quality pairs |
 | `results/` | Final numbers, metrics, OOD analysis, scorer and judge validation |
 | `paper/` | LaTeX source of the paper |
+| `tests/check_data.py` | Data consistency checks (schema, counts vs. `stats.json`), run in CI on every push |
 
 Each pair is a JSON line with `src` (English), `pos` (correct Hindi reference), `neg` (TAM-changed Hindi), `rule`
 (TAM category), `en_tam` (English TAM) and `en_ok` (English TAM agrees with the rule; only `en_ok` pairs are used).
@@ -42,6 +45,8 @@ grammaticality check (see the paper, Section V-E); `tam_pairs_train.jsonl` is th
 3. SFT: `python src/llm_track.py --stages data,base,sft,eval_sft` (one 16 GB GPU, 4-bit QLoRA).
 4. Preference training: `python src/pref_train.py --quality data/quality/quality_pairs.jsonl --tam data/pairs/tam_pairs_train.jsonl --loss tam_cpo --eval dev,devtest,gen`.
 5. Numbers: `python src/final_numbers.py` and `python src/metrics.py`.
+
+To check the released data without a GPU or any dependencies: `python tests/check_data.py`.
 
 Hugging Face access to the base models is read from the `HF_TOKEN` environment variable; no tokens are stored here.
 
